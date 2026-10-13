@@ -67,6 +67,17 @@ start() {
 		http_request "$(json_dump)" "$(jsonfilter -s "$the_record" -qe '@.id')"
 	fi
 
+	if [ -n "${ip4p_host}" -a -n "${ip4p}" ]; then
+		the_record="$(jsonfilter -s "$records" -qe '@.result[*]'|grep "\"type\": \"AAAA\""|grep "\"name\": \"${ip4p_host}\"")"
+		json_init
+		json_add_string type "AAAA"
+		json_add_string name "${ip4p_host}"
+		json_add_string content "${ip4p}"
+		json_add_int ttl 1
+		json_add_boolean proxied 0
+		http_request "$(json_dump)" "$(jsonfilter -s "$the_record" -qe '@.id')"
+	fi
+
 	if [ -n "${https}" ]; then
 		the_record="$(jsonfilter -s "$records" -qe '@.result[*]'|grep "\"type\": \"HTTPS\""|grep "\"name\": \"${https}\""|grep "\"priority\": ${https_priority}")"
 		json_init
@@ -85,7 +96,7 @@ start() {
 
 
 # All external parameters required
-ALL_PARAMS="hostype host srv srv_serv srv_proto srv_target srv_priority srv_weight ip port https https_target https_svcparams https_priority tokens"
+ALL_PARAMS="hostype host ip4p_host srv srv_serv srv_proto srv_target srv_priority srv_weight ip ip4p port https https_target https_svcparams https_priority tokens"
 eval "$(JSON_EXPORT "$1")"; shift
 # All external tokens required
 INIT_GLOBAL_VAR TOKEN ZONE_ID
