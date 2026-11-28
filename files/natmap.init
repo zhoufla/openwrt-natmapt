@@ -59,12 +59,17 @@ define_nic() {
 define_nic
 
 load_interfaces() {
-	local bind_ifname enable
+	local bind_ifname enable iface
 
 	config_get bind_ifname "$1" bind_ifname
 	config_get_bool enable "$1" enable 0
 
-	[ "$enable" = 1 ] && interfaces=" $(uci -q show network|grep "device='$bind_ifname'"|cut -f2 -d'.') $interfaces"
+	[ "$enable" = 1 ] || return 0
+	[ -n "$bind_ifname" ] || return 0
+	iface="$(uci -q show network|grep "device='$bind_ifname'"|cut -f2 -d'.')"
+	[ -n "$iface" ] && interfaces="$iface $interfaces"
+
+	return 0
 }
 
 # define global var: GLOBAL_*
@@ -426,28 +431,55 @@ launcher() {
 	natmap_instance "$1"
 }
 
+# 是否有启用中的 IPv6 实例（决定是否监听 wan_6）
+NEED_WAN6=0
+check_wan6_section() {
+	local enable family
+
+	config_get_bool enable "$1" enable 0
+	[ "$enable" = 1 ] || return 0
+	config_get family "$1" family ipv4
+	[ "$family" = ipv6 ] && NEED_WAN6=1
+
+	return 0
+}
+
+# add_interface_triggers <iface>...
+# 去重后逐个注册 interface 触发器
+add_interface_triggers() {
+	local n seen dup
+
+	for n in "$@"; do
+		[ -n "$n" ] || continue
+		dup=0
+		for seen in $IFACES_DONE; do
+			[ "$seen" = "$n" ] && { dup=1; break; }
+		done
+		[ "$dup" = 1 ] && continue
+		IFACES_DONE="$IFACES_DONE $n"
+		procd_add_reload_interface_trigger "$n"
+	done
+}
+
 service_triggers() {
 	procd_add_reload_trigger "$NAME" 'network'
 
 	local interfaces
 
+	IFACES_DONE=''
 	config_foreach load_interfaces $NATMAPSECTION
-	[ -n "$interfaces" ] && {
-		for n in $interfaces; do
-			procd_add_reload_interface_trigger $n
-		done
-	} || {
-		for n in $DEF_WAN $DEF_WAN6; do
-			procd_add_reload_interface_trigger $n
-		done
-	}
 
-	interfaces=$(uci show network|grep "device='br-lan'"|cut -f2 -d'.')
-	[ -n "$interfaces" ] && {
-		for n in $interfaces; do
-			procd_add_reload_interface_trigger $n
-		done
-	}
+	# 开机时 netifd 常常还没解析出 WAN（DEF_WAN/DEF_WAN6 为空），此时也必须注册 wan 触发器，
+	# 否则 PPPoE 拨通后没有任何东西会重载服务，natmap 一次校验失败就再也不会启动。
+	interfaces="$interfaces wan $DEF_WAN"
+	NEED_WAN6=0
+	config_foreach check_wan6_section $NATMAPSECTION
+	[ "$NEED_WAN6" = 1 ] && interfaces="$interfaces $DEF_WAN6 wan_6"
+
+	# br-lan 侧接口
+	interfaces="$interfaces $(uci -q show network|grep "device='br-lan'"|cut -f2 -d'.')"
+
+	add_interface_triggers $interfaces
 
 	procd_add_validation validate_section_natmap
 }
