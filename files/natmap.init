@@ -525,7 +525,10 @@ reload_service() {
 service_started() { procd_set_config_changed firewall; }
 
 service_stopped() {
+	local pid
 	sleep 1s # Wait for procd_kill complete
-	killall -9 natmap 2>/dev/null || true
+	for pid in $(pidof natmap 2>/dev/null); do
+		[ "$(readlink "/proc/$pid/exe" 2>/dev/null)" = "$PROG" ] && kill -9 "$pid" 2>/dev/null
+	done
 	procd_set_config_changed firewall
 }
