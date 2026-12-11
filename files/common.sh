@@ -4,6 +4,9 @@
 # depends curl jsonfilter
 
 CURL="$(command -v natmap-curl)"
+# 静默进度条，仅保留错误输出：DDNS/通知每次调用都会刷几十行
+# "% Total    % Received ..."，把 1MB 的 syslog 环形缓冲冲掉。
+[ -n "$CURL" ] && CURL="$CURL -sS"
 
 # JSON_EXPORT <json>
 JSON_EXPORT() {
