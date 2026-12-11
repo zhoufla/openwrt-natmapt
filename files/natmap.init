@@ -485,12 +485,6 @@ stop_service() {
 	clear_status_files "$sid"
 }
 
-service_stopped() {
-	sleep 1s # Wait for procd_kill complete
-
-	ps | grep natmap | awk '{print $1}' | xargs kill -9
-}
-
 reload_service() {
 	stop "$@"
 	start "$@"
@@ -498,4 +492,8 @@ reload_service() {
 
 service_started() { procd_set_config_changed firewall; }
 
-service_stopped() { procd_set_config_changed firewall; }
+service_stopped() {
+	sleep 1s # Wait for procd_kill complete
+	killall -9 natmap 2>/dev/null || true
+	procd_set_config_changed firewall
+}
